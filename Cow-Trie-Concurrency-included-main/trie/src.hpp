@@ -115,21 +115,22 @@ class Trie {
     // 3. Otherwise, return the value.
     template <class T>
     auto Get(std::string_view key) const -> const T*{
-        std::shared_ptr<TrieNode> cur = std::make_shared<TrieNode>(*root_);
-        if (key.empty()) {return nullptr;}
+        std::shared_ptr<const TrieNode> cur = root_;
+        if (!cur) {return nullptr;}
         auto iter = key.begin();
         while (true) {
             if (iter == key.end()){
                 if (!cur -> is_value_node_){
                     return nullptr;
                 } else {
-                    auto ptr = std::dynamic_pointer_cast<std::shared_ptr<TrieNodeWithValue<T>>>(cur);
+                    auto ptr = std::dynamic_pointer_cast<const TrieNodeWithValue<T>>(cur);
                     if (!ptr) {return nullptr;}
-                    return (*ptr).value_;
+                    return (*ptr).value_.get();
                 }
             }
-            if ((cur -> children_).count(*iter)){
-                cur = std::make_shared<TrieNode>((cur -> children_)[*iter]);
+            auto subIt = (cur -> children_).find(*iter);
+            if (subIt != (cur -> children_).end()){
+                cur = subIt -> second;
                 ++iter;
             } else {
                 return nullptr;
@@ -140,7 +141,24 @@ class Trie {
     // Put a new key-value pair into the trie. If the key already exists,
     // overwrite the value. Returns the new trie.
     template <class T>
-    auto Put(std::string_view key, T value) const -> Trie;
+    auto Put(std::string_view key, T value) const -> Trie{
+        std::shared_ptr<const TrieNode> cur = std::make_shared<const TrieNode>(root_ -> Clone());
+        auto newRoot = cur;
+        auto iter = key.begin();
+        while (iter != key.end()) {
+            auto subIter = (cur -> children_).find(*iter);
+            if (subIter != (cur -> children_).end()){
+                (cur -> children_).at(*iter) = std::shared_ptr<const TrieNode>(subIter -> second -> Clone());
+            } else {
+                (cur -> children_)[*iter] = std::make_shared<const TrieNode>(TrieNode());
+            }
+            cur = (cur -> children_)[*iter];
+        }
+        (*cur).is_value_node_ = true;
+        auto ptr = std::dynamic_pointer_cast<const TrieNodeWithValue<T>>(cur);
+        ptr -> value = std::make_shared<T>(value);
+        return Trie(newRoot);
+    }//从上往下找,逻辑是遇到一个存在的节点就复制,不存在就新建,其他的节点全部被重用.
 
     // Remove the key from the trie. If the key does not exist, return the
     // original trie. Otherwise, returns the new trie.
